@@ -1,0 +1,46 @@
+name: Auto Post to LinkedIn
+
+on:
+  schedule:
+    # 10:00 AM GMT+8 = 02:00 UTC
+    - cron: '0 2 * * *'
+    # 6:00 PM GMT+8 = 10:00 UTC
+    - cron: '0 10 * * *'
+  workflow_dispatch: # Allow manual trigger from GitHub UI
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore post history
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git pull origin main --rebase || true
+
+      - name: Generate and post to LinkedIn
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ secrets.OPENAI_BASE_URL }}
+          LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+          LINKEDIN_USER_SUB: ${{ secrets.LINKEDIN_USER_SUB }}
+        run: python -m src.main --once-linkedin
+
+      - name: Save post history
+        run: |
+          git add content/posts.json
+          git diff --cached --quiet || git commit -m "Update post history [skip ci]"
+          git push || true
